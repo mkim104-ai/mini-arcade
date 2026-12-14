@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>행성 합체</title>
+<meta name="claude:search" content="같은 행성 두 개를 부딪쳐 더 큰 행성으로 키우는 물리 낙하 퍼즐 게임. 위에서 행성을 떨어뜨려 통 안에 쌓고, 별가루부터 태양까지 11단계로 합체시키며 점수를 올린다. 웃는 얼굴의 귀여운 행성들, 넘침 경고선, 다음 행성 미리보기가 있다. 머지 게임, 수박 게임류 낙하 합체 퍼즐.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sky:#0c1b2b;--ink:#fff7e6;--card:#fff3d6;--dark:#13233a;--accent:#ff6b5a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.45 "Jua","Noto Sans KR",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;
+  background-image:radial-gradient(1.5px 1.5px at 10% 20%,#fff8 50%,transparent),radial-gradient(1.5px 1.5px at 70% 12%,#fff6 50%,transparent),radial-gradient(1px 1px at 40% 70%,#fff7 50%,transparent),radial-gradient(1.5px 1.5px at 85% 60%,#fff5 50%,transparent),radial-gradient(1px 1px at 25% 90%,#fff6 50%,transparent)}
+#wrap{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:16px;padding:14px;max-width:820px;margin:0 auto}
+#board{position:relative;touch-action:none;min-height:0}
+#c{display:block;width:100%;height:100%;cursor:none}
+aside{display:flex;flex-direction:column;gap:12px;overflow:auto}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;margin:0;color:#ffd84d;font-weight:400}
+.card{background:rgba(255,255,255,.07);border-radius:16px;padding:12px 14px}
+.lbl{font-size:14px;opacity:.75}
+#score{font-size:44px;line-height:1;font-variant-numeric:tabular-nums}
+#best{font-size:15px;opacity:.8}
+#nextc{width:84px;height:84px;display:block;margin:4px auto 0}
+#chain{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:center;justify-items:center}
+#chain canvas{width:100%;max-width:34px;aspect-ratio:1}
+button{font:400 17px "Jua",sans-serif;border:0;border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer;background:var(--accent);color:#fff}
+button:focus-visible{outline:3px solid #ffd84d;outline-offset:2px}
+.help{font-size:14px;opacity:.8;margin:0}
+a.home{color:var(--ink);font-size:15px}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,16,28,.72);padding:12px}
+.ov.hide{display:none}
+.ov .box{background:var(--card);color:var(--dark);border-radius:18px;padding:20px;max-width:340px;width:100%;text-align:center}
+.ov h2{font-size:38px;margin:0 0 6px;font-weight:400;line-height:1.1}
+.ov p{margin:0 0 14px}
+.big{font-size:52px;line-height:1;color:var(--accent)}
+.mob{display:none}
+@media(max-width:640px){
+  #wrap{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:8px}
+  aside{display:contents}
+  .top{display:flex;gap:8px;align-items:center}
+  .top h1{display:none}
+  .top .card{flex:1;padding:6px 10px}
+  #score{font-size:30px}
+  #nextc{width:44px;height:44px;margin:0}
+  .nextcard{display:flex;align-items:center;gap:6px;flex:0 0 auto!important}
+  .desk{display:none}
+  .mob{display:block}
+  #board{grid-row:2}
+  .chaincard{grid-row:3;padding:6px 10px}
+  #chain{grid-template-columns:repeat(11,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="board">
+    <canvas id="c"></canvas>
+    <div id="over" class="ov hide"><div class="box"><h2>통이 넘쳤어요!</h2><p>이번 점수</p><div class="big" id="final">0</div><p id="finalSub" style="margin-top:8px"></p><button id="again" type="button" style="width:100%">다시 하기</button></div></div>
+    <div id="start" class="ov"><div class="box"><h2>행성 합체</h2><p>같은 행성끼리 부딪치면 한 단계 큰 행성이 돼요. 통이 넘치지 않게 쌓아서 태양까지 키워 보세요!</p><p class="help" style="opacity:1">마우스나 손가락으로 위치를 정하고 클릭하거나 손을 떼면 떨어져요. <br>키보드: ← → 이동, Space 떨어뜨리기</p><button id="go" type="button" style="width:100%">시작</button></div></div>
+  </div>
+  <aside>
+    <div class="top">
+      <h1>행성 합체</h1>
+      <div class="card"><div class="lbl">점수</div><div id="score">0</div><div id="best">최고 0</div></div>
+      <div class="card nextcard"><div class="lbl">다음</div><canvas id="nextc"></canvas></div>
+    </div>
+    <div class="card chaincard"><div class="lbl desk">합체 순서</div><div id="chain"></div></div>
+    <div class="card desk"><p class="help">같은 행성 두 개 → 다음 행성. 빨간 선 위로 2초 넘게 쌓여 있으면 끝나요. 연달아 합체하면 콤보 보너스!</p></div>
+    <div class="desk"><button id="restart" type="button" style="width:100%;background:rgba(255,255,255,.12)">처음부터</button></div>
+    <a class="home desk" href="../index.html">← 게임 목록</a>
+  </aside>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+const TIERS=[
+  {n:'별가루',r:15,c:'#f6e7a6',d:'#d9c27a'},
+  {n:'자갈별',r:20,c:'#c3ab8e',d:'#9c8669'},
+  {n:'얼음달',r:26,c:'#c9eeff',d:'#8fc9e6'},
+  {n:'사막별',r:32,c:'#ec7d50',d:'#c2583a'},
+  {n:'숲 행성',r:39,c:'#5cc27a',d:'#3a9658'},
+  {n:'바다 행성',r:47,c:'#3d8ee0',d:'#2a6bb4'},
+  {n:'안개별',r:56,c:'#a57ce8',d:'#7f58c4'},
+  {n:'고리 행성',r:66,c:'#f0c15e',d:'#c99a3c'},
+  {n:'가스 거인',r:77,c:'#e09468',d:'#b8704a'},
+  {n:'푸른 별',r:89,c:'#7bdcff',d:'#45b4e6'},
+  {n:'태양',r:102,c:'#ffd23f',d:'#ff9f1c'}
+];
+const LW=420,LH=690,X0=12,X1=408,Y1=676,LINE=140,DROPY=70;
+let bodies=[],score=0,best=0,cur=0,nxt=0,aimX=LW/2,cool=0,state='start',overT=0,fx=[],combo=0,comboT=0,idc=0,scale=1,ox=0,oy=0,dpr=1;
+try{best=+localStorage.getItem('planet-merge-best')||0}catch(e){}
+const pick=()=>{const r=Math.random();return r<.3?0:r<.55?1:r<.75?2:r<.9?3:4};
+
+function fit(){const b=$('board');dpr=Math.min(devicePixelRatio||1,2);const w=b.clientWidth,h=b.clientHeight;cv.width=w*dpr;cv.height=h*dpr;scale=Math.min(w/LW,h/LH);ox=(w-LW*scale)/2;oy=(h-LH*scale)/2}
+const ro=new ResizeObserver(fit);ro.observe($('board'));
+
+// 행성 그리기 (중심 0,0, 회전 a)
+function planet(c,t,a=0,face=true,seed=0){
+  const T=TIERS[t],r=T.r;
+  if(t>=9){const g=c.createRadialGradient(0,0,r*.8,0,0,r*1.35);g.addColorStop(0,t===10?'rgba(255,190,60,.55)':'rgba(120,220,255,.45)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,r*1.35,0,7);c.fill()}
+  if(t===7){c.save();c.rotate(-.35);c.strokeStyle='#ffe7a8';c.lineWidth=r*.16;c.beginPath();c.ellipse(0,0,r*1.45,r*.42,0,Math.PI,2*Math.PI);c.stroke();c.restore()}
+  c.save();c.beginPath();c.arc(0,0,r,0,7);c.fillStyle=T.c;c.fill();c.clip();
+  c.rotate(a);
+  c.fillStyle=T.d;
+  if(t===8||t===6){for(let i=-3;i<=3;i++){c.globalAlpha=.55;c.fillRect(-r,i*r*.3-r*.07,2*r,r*.14)}c.globalAlpha=1}
+  else if(t===4||t===5){c.fillStyle=t===4?'#3a9658':'#5cc27a';for(let i=0;i<4;i++){const an=i*1.7+seed,dd=r*.5;c.beginPath();c.ellipse(Math.cos(an)*dd,Math.sin(an)*dd,r*.32,r*.2,an,0,7);c.fill()}}
+  else if(t===10){c.fillStyle='#ffb52e';for(let i=0;i<10;i++){const an=i*.63;c.beginPath();c.arc(Math.cos(an)*r*.7,Math.sin(an)*r*.7,r*.13,0,7);c.fill()}}
+  else if(t!==9){for(let i=0;i<3;i++){const an=i*2.1+seed,dd=r*.55;c.beginPath();c.arc(Math.cos(an)*dd,Math.sin(an)*dd,r*(.12+i*.04),0,7);c.fill()}}
+  c.rotate(-a);
+  c.fillStyle='rgba(255,255,255,.28)';c.beginPath();c.arc(-r*.35,-r*.38,r*.35,0,7);c.fill();
+  c.fillStyle='rgba(0,0,0,.14)';c.beginPath();c.arc(r*.25,r*.3,r*.9,0,7);c.arc(r*2,r*2,r*1.6,0,7,true);c.fill('evenodd');
+  c.restore();
+  if(t===7){c.save();c.rotate(-.35);c.strokeStyle='#ffe7a8';c.lineWidth=r*.16;c.beginPath();c.ellipse(0,0,r*1.45,r*.42,0,0,Math.PI);c.stroke();c.restore()}
+  if(face){const e=Math.max(1.6,r*.09);c.fillStyle='#2b1d1a';
+    c.beginPath();c.arc(-r*.28,-r*.02,e,0,7);c.arc(r*.28,-r*.02,e,0,7);c.fill();
+    c.strokeStyle='#2b1d1a';c.lineWidth=Math.max(1.4,r*.06);c.lineCap='round';c.beginPath();c.arc(0,r*.12,r*.16,.2,Math.PI-.2);c.stroke();
+    c.fillStyle='rgba(255,120,120,.45)';c.beginPath();c.arc(-r*.45,r*.15,r*.1,0,7);c.arc(r*.45,r*.15,r*.1,0,7);c.fill()}
+}
+function icon(canvas,t){const d=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth||40;canvas.width=w*d;canvas.height=w*d;const c=canvas.getContext('2d');c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,w);
+  const s=w/2/(TIERS[t].r*(t===7?1.5:t>=9?1.3:1.05));c.translate(w/2,w/2);c.scale(s,s);planet(c,t,0,true,t)}
+$('chain').innerHTML=TIERS.map((T,i)=>`<canvas title="${T.n}" aria-label="${i+1}단계 ${T.n}"></canvas>`).join('');
+const drawChain=()=>[...$('chain').children].forEach((c,i)=>icon(c,i));
+
+// 물리
+function add(t,x,y,vx=0,vy=0){const b={id:idc++,t,r:TIERS[t].r,x,y,vx,vy,a:Math.random()*6,age:0,seed:Math.random()*6,pop:0,above:0};bodies.push(b);return b}
+function physics(dt){
+  const sub=8,h=dt/sub;
+  for(let s=0;s<sub;s++){
+    for(const b of bodies){b.vy+=1500*h;b.x+=b.vx*h;b.y+=b.vy*h;b.a+=b.vx/b.r*h;b.vx*=.9995;b.vy*=.9995}
+    for(let it=0;it<2;it++){
+      for(let i=0;i<bodies.length;i++){const a=bodies[i];if(a.dead)continue;
+        for(let j=i+1;j<bodies.length;j++){const b=bodies[j];if(b.dead)continue;
+          const dx=b.x-a.x,dy=b.y-a.y,rr=a.r+b.r;if(Math.abs(dx)>rr||Math.abs(dy)>rr)continue;
+          const d=Math.hypot(dx,dy);if(d>=rr||d===0)continue;
+          if(a.t===b.t&&!a.dead&&!b.dead){merge(a,b);continue}
+          const nx=dx/d,ny=dy/d,ov=rr-d,ma=a.r*a.r,mb=b.r*b.r,ia=mb/(ma+mb),ib=ma/(ma+mb),cor=Math.min(ov,6)*.8;
+          a.x-=nx*cor*ia;a.y-=ny*cor*ia;b.x+=nx*cor*ib;b.y+=ny*cor*ib;
+          const vn=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
+          if(vn<0){const jn=-(1.1)*vn/(1/ma+1/mb);a.vx-=jn/ma*nx;a.vy-=jn/ma*ny;b.vx+=jn/mb*nx;b.vy+=jn/mb*ny;
+            const tx=-ny,ty=nx,vt=(b.vx-a.vx)*tx+(b.vy-a.vy)*ty,jt=vt*.08/(1/ma+1/mb);a.vx+=jt/ma*tx;a.vy+=jt/ma*ty;b.vx-=jt/mb*tx;b.vy-=jt/mb*ty}
+        }}
+      for(const b of bodies){
+        if(b.x-b.r<X0){b.x=X0+b.r;if(b.vx<0)b.vx*=-.2}
+        if(b.x+b.r>X1){b.x=X1-b.r;if(b.vx>0)b.vx*=-.2}
+        if(b.y+b.r>Y1){b.y=Y1-b.r;if(b.vy>0)b.vy*=-.15;b.vx*=.995}
+      }
+    }
+    bodies=bodies.filter(b=>!b.dead);
+  }
+  for(const b of bodies){const sp=Math.hypot(b.vx,b.vy);if(sp>1800){b.vx*=1800/sp;b.vy*=1800/sp}}
+}
+function merge(a,b){
+  a.dead=b.dead=true;
+  const x=(a.x+b.x)/2,y=(a.y+b.y)/2,t=a.t;
+  combo=comboT>0?combo+1:1;comboT=.9;
+  let pts=((t+1)*(t+2))/2*(combo>1?combo:1);
+  if(t===TIERS.length-1){pts+=300;burst(x,y,'#ffd23f',40,TIERS[t].r*2);txt(x,y,'태양 대폭발! +'+pts);tone(880,.5,.08)}
+  else{const n=add(t+1,x,y,(a.vx+b.vx)/2,(a.vy+b.vy)/2-60);n.pop=.25;n.age=2;burst(x,y,TIERS[t+1].c,14,TIERS[t+1].r);txt(x,y,(combo>1?`콤보 ${combo}! `:'')+'+'+pts);
+    tone(300+t*70,.15,.06);if(t+1===TIERS.length-1)txt(x,y-40,'태양 탄생!')}
+  score+=pts;
+}
+function burst(x,y,c,n,R){fx.push({ring:1,x,y,R,t:.35});for(let i=0;i<n;i++){const a=Math.random()*6.3,s=80+Math.random()*220;fx.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,t:.5,c,r:2+Math.random()*4})}}
+function txt(x,y,s){fx.push({txt:s,x,y,t:1})}
+let ac=null;
+function tone(f,d,v){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.6,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+
+// 입력
+function clampAim(x){const r=TIERS[cur].r;return Math.max(X0+r,Math.min(X1-r,x))}
+function toLogical(e){const rc=cv.getBoundingClientRect();return (e.clientX-rc.left-ox)/scale}
+let dragging=false;
+cv.addEventListener('pointerdown',e=>{if(state!=='play')return;dragging=true;cv.setPointerCapture(e.pointerId);aimX=clampAim(toLogical(e))});
+cv.addEventListener('pointermove',e=>{if(state!=='play')return;aimX=clampAim(toLogical(e))});
+cv.addEventListener('pointerup',e=>{if(state!=='play'||!dragging)return;dragging=false;aimX=clampAim(toLogical(e));drop()});
+const held={};
+addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();held[e.code]=true;if(e.code==='Space'&&state==='play')drop();if(e.code==='Enter'&&state!=='play')start()});
+addEventListener('keyup',e=>held[e.code]=false);
+function drop(){if(cool>0)return;const b=add(cur,clampAim(aimX),DROPY);b.vy=80;cur=nxt;nxt=pick();cool=.5;aimX=clampAim(aimX);icon($('nextc'),nxt);tone(220,.08,.04)}
+
+// 루프
+function update(dt){
+  cool-=dt;comboT-=dt;
+  if(held.ArrowLeft)aimX=clampAim(aimX-380*dt);if(held.ArrowRight)aimX=clampAim(aimX+380*dt);
+  physics(dt);
+  let danger=0;
+  for(const b of bodies){b.age+=dt;b.pop=Math.max(0,b.pop-dt);
+    if(b.age>1.2&&b.y-b.r<LINE&&Math.abs(b.vy)<160){b.above+=dt;danger=Math.max(danger,b.above)}else b.above=0}
+  overT=danger;
+  if(danger>2.2)gameOver();
+  for(const f of fx){f.t-=dt;if(f.vx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=300*dt}if(f.txt)f.y-=40*dt}
+  fx=fx.filter(f=>f.t>0);
+}
+function draw(){
+  const w=cv.width/dpr,h=cv.height/dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  ctx.setTransform(dpr*scale,0,0,dpr*scale,dpr*ox,dpr*oy);
+  // 통
+  ctx.fillStyle='rgba(120,180,255,.08)';ctx.beginPath();ctx.roundRect(X0-6,LINE-30,X1-X0+12,Y1-LINE+36,[8,8,26,26]);ctx.fill();
+  ctx.strokeStyle='rgba(200,230,255,.55)';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(X0-3,LINE-30);ctx.lineTo(X0-3,Y1-16);ctx.quadraticCurveTo(X0-3,Y1+3,X0+16,Y1+3);ctx.lineTo(X1-16,Y1+3);ctx.quadraticCurveTo(X1+3,Y1+3,X1+3,Y1-16);ctx.lineTo(X1+3,LINE-30);ctx.stroke();
+  // 경고선
+  const blink=overT>0&&Math.floor(performance.now()/150)%2;
+  ctx.strokeStyle=overT>0?(blink?'#ff5a4a':'#ffb0a8'):'rgba(255,107,90,.45)';ctx.lineWidth=overT>0?4:2;ctx.setLineDash([10,10]);ctx.beginPath();ctx.moveTo(X0,LINE);ctx.lineTo(X1,LINE);ctx.stroke();ctx.setLineDash([]);
+  // 조준
+  if(state==='play'){const r=TIERS[cur].r;
+    ctx.strokeStyle='rgba(255,255,255,.22)';ctx.lineWidth=2;ctx.setLineDash([4,8]);ctx.beginPath();ctx.moveTo(aimX,DROPY+r);ctx.lineTo(aimX,Y1);ctx.stroke();ctx.setLineDash([]);
+    ctx.save();ctx.translate(aimX,DROPY);ctx.globalAlpha=cool>0?.45:1;planet(ctx,cur,0,true,1);ctx.restore()}
+  for(const b of bodies){const s=1+b.pop*.8;ctx.save();ctx.translate(b.x,b.y);ctx.scale(s,s);planet(ctx,b.t,b.a,true,b.seed);ctx.restore()}
+  for(const f of fx){
+    if(f.ring){ctx.strokeStyle=`rgba(255,255,255,${f.t*2})`;ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x,f.y,f.R*(1.6-f.t*1.5),0,7);ctx.stroke()}
+    else if(f.txt){ctx.globalAlpha=Math.min(1,f.t*2);ctx.font='24px Jua,sans-serif';ctx.textAlign='center';ctx.lineWidth=5;ctx.strokeStyle='#13233a';ctx.strokeText(f.txt,f.x,f.y);ctx.fillStyle='#ffd84d';ctx.fillText(f.txt,f.x,f.y);ctx.globalAlpha=1}
+    else{ctx.globalAlpha=f.t*2;ctx.fillStyle=f.c;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.fill();ctx.globalAlpha=1}}
+  $('score').textContent=score;$('best').textContent='최고 '+Math.max(best,score);
+}
+function start(){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  bodies=[];fx=[];score=0;cur=pick();nxt=pick();cool=.3;overT=0;combo=0;state='play';aimX=LW/2;
+  $('start').classList.add('hide');$('over').classList.add('hide');icon($('nextc'),nxt);
+}
+function gameOver(){state='over';const nb=score>best;best=Math.max(best,score);try{localStorage.setItem('planet-merge-best',best)}catch(e){}
+  const top=bodies.reduce((m,b)=>Math.max(m,b.t),0);
+  $('final').textContent=score;$('finalSub').textContent=(nb?'새 최고 기록! ':'')+`가장 크게 키운 행성: ${TIERS[top].n}`;
+  $('over').classList.remove('hide');tone(180,.5,.08);$('again').focus()}
+$('go').onclick=start;$('again').onclick=start;$('restart').onclick=start;
+
+fit();drawChain();icon($('nextc'),0);
+let last=performance.now();
+function loop(now){const dt=Math.min(1/30,(now-last)/1000);last=now;if(state==='play')update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
