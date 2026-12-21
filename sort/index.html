@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>물감 병 정리</title>
+<meta name="claude:search" content="섞인 물감을 병에서 병으로 옮겨 담아 한 병에 한 가지 색만 남게 만드는 정렬 퍼즐. 맨 위 색이 같거나 빈 병에만 부을 수 있고, 단계가 오를수록 색이 늘어난다. 되돌리기, 다시 하기, 빈 병 추가 도우미가 있다. 물 정렬 퍼즐, 색깔 소트 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fbf1e1;--ink:#3a2c4a;--glass:rgba(255,255,255,.55);--accent:#ff6f61}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Jua",system-ui,sans-serif;-webkit-user-select:none;user-select:none;
+  background-image:radial-gradient(circle at 10% 90%,#ffd9c7 0 120px,transparent 121px),radial-gradient(circle at 92% 12%,#d9ecff 0 100px,transparent 101px)}
+#app{min-height:100%;max-width:760px;margin:0 auto;display:flex;flex-direction:column;padding:14px;gap:14px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(28px,5vw,40px);font-weight:400;margin:0;line-height:1.05;flex:1}
+a.home{color:var(--ink);font-size:15px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#level{font-size:22px;margin-right:auto}
+button{font:400 17px "Jua",sans-serif;border:0;border-radius:12px;padding:8px 16px;min-height:44px;cursor:pointer;background:var(--ink);color:#fff}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#shelf{flex:1;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:clamp(10px,3vw,26px) clamp(8px,2.6vw,22px);padding:20px 0}
+.tube{width:clamp(46px,11vw,64px);height:clamp(170px,40vw,230px);border:4px solid rgba(58,44,74,.75);border-top:0;border-radius:0 0 32px 32px;background:var(--glass);position:relative;cursor:pointer;display:flex;flex-direction:column-reverse;overflow:hidden;transition:transform .18s;padding:0}
+.tube::before{content:"";position:absolute;left:-8px;right:-8px;top:0;height:8px;background:rgba(58,44,74,.75);border-radius:4px;z-index:2}
+.tube.sel{transform:translateY(-22px)}
+.tube.done{border-color:#2f9e6b}
+.tube.done::before{background:#2f9e6b}
+.tube:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+.seg{height:22%;width:100%;flex:none;transition:height .2s;position:relative}
+.seg::after{content:attr(data-m);position:absolute;inset:0;display:grid;place-items:center;font-size:15px;color:rgba(0,0,0,.35)}
+.seg:last-child{border-radius:0}
+.tube .seg:first-child{border-radius:0 0 28px 28px}
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(58,44,74,.4);padding:16px}
+.ov.hide{display:none}
+.box{background:#fff;border-radius:20px;padding:24px;max-width:340px;width:100%;text-align:center}
+.box h2{font-size:38px;font-weight:400;margin:0 0 6px}
+.box p{margin:0 0 14px}
+.help{font-size:15px;opacity:.75;text-align:center;margin:0}
+label{font-size:15px;display:flex;gap:6px;align-items:center}
+input[type=checkbox]{width:20px;height:20px}
+@media(prefers-reduced-motion:reduce){.tube,.seg{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>물감 병 정리</h1><a class="home" href="../index.html">← 게임 목록</a></header>
+  <div class="bar">
+    <span id="level">1단계</span>
+    <label><input type="checkbox" id="marks">색 표시</label>
+    <button id="undo" type="button">되돌리기</button>
+    <button id="extra" type="button">빈 병 +1</button>
+    <button id="retry" type="button">다시</button>
+  </div>
+  <div id="shelf" role="group" aria-label="물감 병"></div>
+  <p class="help">병을 누르고 다른 병을 누르면 맨 위 물감이 옮겨져요. 같은 색 위나 빈 병에만 부을 수 있어요.</p>
+</div>
+<div id="win" class="ov hide"><div class="box"><h2>깔끔하게 정리!</h2><p id="winSub"></p><button id="next" type="button" style="width:100%">다음 단계</button></div></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const CAP=4;
+const COL=[['#ff6b6b','가'],['#ffa94d','나'],['#ffe066','다'],['#8ce99a','라'],['#2f9e6b','마'],['#4dabf7','바'],['#3b5bdb','사'],['#b197fc','아'],['#f783ac','자'],['#a9744f','차'],['#868e96','카']];
+let level=1,tubes,init,hist,moves,sel=-1,usedExtra=false;
+try{level=+localStorage.getItem('paint-sort-level')||1}catch(e){}
+let ac=null;
+function tone(f,d=.12,v=.05){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.3,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+const top=t=>t[t.length-1];
+function canPour(a,b){return a!==b&&tubes[a].length&&tubes[b].length<CAP&&(!tubes[b].length||top(tubes[b])===top(tubes[a]))}
+function pourCount(t,a,b){const c=top(t[a]);let n=0;for(let i=t[a].length-1;i>=0&&t[a][i]===c;i--)n++;return Math.min(n,CAP-t[b].length)}
+const solved=t=>t.every(x=>!x.length||(x.length===CAP&&x.every(c=>c===x[0])));
+// 풀 수 있는 판인지 짧게 탐색
+function solvable(start){
+  const seen=new Set(),stack=[start];let nodes=0;
+  while(stack.length&&nodes<40000){const t=stack.pop();nodes++;if(solved(t))return true;
+    const key=t.map(x=>x.join('')).sort().join('|');if(seen.has(key))continue;seen.add(key);
+    for(let a=0;a<t.length;a++){if(!t[a].length)continue;const uni=t[a].every(c=>c===t[a][0]);
+      for(let b=0;b<t.length;b++){if(a===b||t[b].length>=CAP)continue;if(t[b].length&&top(t[b])!==top(t[a]))continue;if(!t[b].length&&uni)continue;
+        const n=t.map(x=>x.slice()),k=pourCount(n,a,b);for(let i=0;i<k;i++)n[b].push(n[a].pop());stack.push(n)}}}
+  return false}
+function gen(){
+  const k=Math.min(COL.length,3+Math.floor((level-1)/2));
+  for(let tries=0;tries<40;tries++){
+    const all=[];for(let c=0;c<k;c++)for(let i=0;i<CAP;i++)all.push(c);
+    for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
+    const t=[];for(let c=0;c<k;c++)t.push(all.slice(c*CAP,c*CAP+CAP));t.push([],[]);
+    if(t.some(x=>x.length&&x.every(c=>c===x[0])))continue;
+    if(solvable(t.map(x=>x.slice())))return t;
+  }
+  const t=[];for(let c=0;c<k;c++)t.push([]);return t; // 사실상 오지 않음
+}
+function newLevel(){tubes=gen();init=tubes.map(x=>x.slice());hist=[];moves=0;sel=-1;usedExtra=false;$('win').classList.add('hide');render()}
+function render(){
+  $('level').textContent=`${level}단계`;
+  const mk=$('marks').checked;
+  $('shelf').innerHTML=tubes.map((t,i)=>{const done=t.length===CAP&&t.every(c=>c===t[0]);
+    return `<button type="button" class="tube${i===sel?' sel':''}${done?' done':''}" data-i="${i}" aria-label="${i+1}번 병, ${t.length?t.map(c=>COL[c][1]).join(' '):'비어 있음'}">${t.map(c=>`<div class="seg" style="background:${COL[c][0]}" data-m="${mk?COL[c][1]:''}"></div>`).join('')}</button>`}).join('');
+  $('undo').disabled=!hist.length;$('extra').disabled=usedExtra;
+}
+$('shelf').addEventListener('click',e=>{
+  if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(err){}}
+  const b=e.target.closest('.tube');if(!b)return;const i=+b.dataset.i;
+  if(sel<0){if(tubes[i].length){sel=i;tone(520,.06,.03)}}
+  else if(sel===i)sel=-1;
+  else if(canPour(sel,i)){hist.push(tubes.map(x=>x.slice()));const n=pourCount(tubes,sel,i);for(let k=0;k<n;k++)tubes[i].push(tubes[sel].pop());moves++;sel=-1;tone(330+n*60);
+    const t=tubes[i];if(t.length===CAP&&t.every(c=>c===t[0]))setTimeout(()=>tone(784,.2,.05),120);
+    if(solved(tubes)){render();return win()}}
+  else{sel=tubes[i].length?i:-1;tone(150,.1,.03)}
+  render();
+  const s=document.querySelector(`.tube[data-i="${i}"]`);if(s)s.focus();
+});
+function win(){tone(523,.15);setTimeout(()=>tone(659,.15),120);setTimeout(()=>tone(784,.3),240);
+  $('winSub').textContent=`${level}단계를 ${moves}번 만에 풀었어요.`;level++;try{localStorage.setItem('paint-sort-level',level)}catch(e){}
+  setTimeout(()=>{$('win').classList.remove('hide');$('next').focus()},450)}
+$('undo').onclick=()=>{if(!hist.length)return;tubes=hist.pop();moves++;sel=-1;render()};
+$('retry').onclick=()=>{tubes=init.map(x=>x.slice());hist=[];moves=0;sel=-1;usedExtra=false;render()};
+$('extra').onclick=()=>{if(usedExtra)return;tubes.push([]);usedExtra=true;render()};
+$('next').onclick=newLevel;
+$('marks').onchange=render;
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click()}});
+newLevel();
+}
+</script>
+</body>
+</html>

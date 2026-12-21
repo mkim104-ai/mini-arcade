@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>꿀꺽 싱크홀</title>
+<meta name="claude:search" content="도시를 돌아다니는 구멍을 움직여 자기보다 작은 물건을 삼키고 점점 커지는 게임. 꽃과 사람부터 자동차, 나무, 건물까지 2분 동안 최대한 많이 삼켜 점수를 올린다. 위에서 내려다본 알록달록한 미니어처 도시. 구멍 키우기, 삼키기 게임, 홀 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#1d1b26;--yel:#ffd23f;--panel:rgba(255,255,255,.88)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#cfd6dd;color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;touch-action:none}
+#c{display:block;width:100%;height:100%}
+.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;align-items:flex-start}
+.pill{background:var(--panel);border-radius:14px;padding:6px 14px;font-weight:700;box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.pill b{font:400 28px/1.1 "Black Han Sans",sans-serif;display:block;font-variant-numeric:tabular-nums}
+.pill small{font-size:13px;opacity:.7}
+#time.low{color:#e8452c}
+a.home{position:absolute;left:12px;bottom:12px;background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:10px;font-size:14px;text-decoration:none;font-weight:700}
+#lvl{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(320px,60vw);pointer-events:none}
+#lvl div{height:12px;border-radius:6px;background:rgba(255,255,255,.7);overflow:hidden}
+#lvf{height:100%;width:0;background:var(--ink)}
+#lvl small{display:block;text-align:center;font-weight:700;font-size:13px}
+#msg{position:absolute;left:0;right:0;top:28%;text-align:center;font:400 clamp(34px,8vw,64px)/1 "Black Han Sans",sans-serif;color:var(--yel);text-shadow:0 4px 0 var(--ink);opacity:0;transition:opacity .2s;pointer-events:none}
+#msg.show{opacity:1}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(29,27,38,.45);padding:16px}
+.ov.hide{display:none}
+.box{background:#fff;border-radius:20px;padding:22px;max-width:400px;width:100%;box-shadow:0 8px 0 rgba(0,0,0,.2)}
+.box h2{font:400 clamp(32px,6vw,44px)/1.05 "Black Han Sans",sans-serif;margin:0 0 8px}
+.box p{margin:0 0 12px}
+button{font:700 17px "Noto Sans KR",sans-serif;border:0;border-radius:12px;padding:10px 18px;min-height:44px;cursor:pointer;background:var(--ink);color:#fff;width:100%}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 14px;text-align:center}
+.stats div{background:#f1f3f6;border-radius:12px;padding:8px;font-size:14px}.stats b{display:block;font:400 24px/1.1 "Black Han Sans",sans-serif}
+@media(prefers-reduced-motion:reduce){#msg{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div class="pill"><small>점수</small><b id="score">0</b></div>
+    <div class="pill" style="text-align:center"><small>남은 시간</small><b id="time">2:00</b></div>
+    <div class="pill" style="text-align:right"><small>삼킨 것</small><b id="ate">0</b></div>
+  </div>
+  <div id="lvl"><small id="lvt">크기 1</small><div><div id="lvf"></div></div></div>
+  <a class="home" href="../index.html">← 게임 목록</a>
+  <div id="msg"></div>
+  <div id="menu" class="ov"><div class="box">
+    <h2>꿀꺽 싱크홀</h2>
+    <p>당신은 도시 한복판에 생긴 작은 구멍이에요. 자기보다 작은 것만 삼킬 수 있어요. 꽃, 사람부터 시작해서 자동차, 나무, 마지막엔 건물까지! 2분 안에 최대한 커져 보세요.</p>
+    <p style="font-size:15px;opacity:.75">마우스나 손가락이 있는 쪽으로 움직여요. 키보드는 방향키나 WASD.</p>
+    <button id="startBtn" type="button">삼키러 가기</button>
+    <p id="record" style="margin:10px 0 0;font-size:14px;opacity:.7"></p>
+  </div></div>
+  <div id="over" class="ov hide"><div class="box">
+    <h2 id="overT">시간 끝!</h2><p id="overS"></p>
+    <div class="stats" id="stats"></div>
+    <button id="againBtn" type="button">한 번 더</button>
+  </div></div>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+let VW,VH,dpr=1;
+function fit(){dpr=Math.min(devicePixelRatio||1,2);VW=cv.clientWidth;VH=cv.clientHeight;cv.width=VW*dpr;cv.height=VH*dpr}
+const ro=new ResizeObserver(fit);ro.observe($('stage'));
+const B=320,RD=70,NB=8,WS=NB*B+RD; // 블록 크기, 도로 폭, 블록 수
+let seed=1;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const pick=a=>a[Math.floor(R()*a.length)];
+let objs,hole,state='menu',T,score,eaten,total,lastSize;
+const ROOF=['#e76f51','#f4a261','#2a9d8f','#8ab17d','#e9c46a','#a26ec0','#5fa8d3','#ef8fa0'];
+const CAR=['#e63946','#ffb703','#219ebc','#8338ec','#fb8500','#06d6a0','#f1faee'];
+function mk(kind,x,y,w,h,col,extra={}){const r=Math.hypot(w,h)/2;objs.push({kind,x,y,w,h,r,col,a:extra.a||0,pts:Math.round(r*r/14)+1,...extra});total+=1}
+function build(){
+  objs=[];total=0;seed=Math.floor(Math.random()*1e6)+1;
+  for(let bx=0;bx<NB;bx++)for(let by=0;by<NB;by++){
+    const x0=RD+bx*B,y0=RD+by*B,S=B-RD,cx=x0+S/2,cy=y0+S/2,t=R();
+    if(t<.42){ // 건물 블록
+      const n=R()<.4?1:R()<.6?2:4;
+      if(n===1)mk('bld',cx,cy,S*.8,S*.8,pick(ROOF));
+      else if(n===2){const v=R()<.5;for(let i=0;i<2;i++)mk('bld',v?x0+S*(.27+i*.46):cx,v?cy:y0+S*(.27+i*.46),v?S*.42:S*.82,v?S*.82:S*.42,pick(ROOF))}
+      else for(let i=0;i<4;i++)mk('bld',x0+S*(.27+(i%2)*.46),y0+S*(.27+(i>>1)*.46),S*.4,S*.4,pick(ROOF));
+      for(let i=0;i<6;i++)mk('bush',x0+8+R()*(S-16),i%2?y0+6:y0+S-6,10,10,'#4f9a5a');
+    }else if(t<.75){ // 공원
+      objs.push({kind:'lawn',x:cx,y:cy,w:S,h:S,r:0,ground:true});
+      if(R()<.5)mk('fount',cx,cy,56,56,'#7ec8e3');
+      for(let i=0;i<16;i++){const s=20+R()*24;mk('tree',x0+20+R()*(S-40),y0+20+R()*(S-40),s,s,R()<.5?'#3f8f4f':'#56a85c')}
+      for(let i=0;i<5;i++)mk('bench',x0+20+R()*(S-40),y0+20+R()*(S-40),26,9,'#a0703c',{a:R()<.5?0:Math.PI/2});
+      for(let i=0;i<22;i++)mk('flower',x0+10+R()*(S-20),y0+10+R()*(S-20),7,7,pick(['#ff7aa2','#ffd23f','#fff','#c084fc']));
+      for(let i=0;i<6;i++)mk('person',x0+20+R()*(S-40),y0+20+R()*(S-40),8,8,pick(CAR),{vx:(R()-.5)*30,vy:(R()-.5)*30});
+    }else{ // 주차장
+      objs.push({kind:'lot',x:cx,y:cy,w:S,h:S,r:0,ground:true});
+      for(let i=0;i<4;i++)for(let j=0;j<5;j++)if(R()<.7)mk('car',x0+30+i*(S-60)/3,y0+24+j*(S-48)/4,34,18,pick(CAR),{a:Math.PI/2});
+      mk('truck',cx,cy,60,26,'#457b9d');
+    }
+  }
+  // 도로 위
+  for(let i=0;i<=NB;i++)for(let j=0;j<NB;j++){
+    const p=RD/2+i*B,q=RD+j*B+R()*(B-RD);
+    if(R()<.8)mk('car',p+(R()<.5?-14:14),q,34,18,pick(CAR),{a:Math.PI/2});
+    if(R()<.8)mk('car',q,p+(R()<.5?-14:14),34,18,pick(CAR));
+    mk('cone',p+(R()-.5)*50,RD+j*B+R()*(B-RD),7,7,'#ff7b1c');
+    mk('person',RD+j*B+R()*(B-RD),p+(R()<.5?-30:30),8,8,pick(CAR),{vx:(R()-.5)*40,vy:0});
+    mk('lamp',p+31,RD+j*B+10,6,6,'#555');
+  }
+}
+function reset(){build();hole={x:WS/2,y:WS/2,r:16,vis:16};T=120;score=0;eaten=0;lastSize=1;
+  // 시작 위치 근처 큰 물체는 치움
+  objs=objs.filter(o=>o.ground||Math.hypot(o.x-hole.x,o.y-hole.y)>60||o.r<12)}
+// 입력
+const keys={};let ptr=null;
+const KM={ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r'};
+addEventListener('keydown',e=>{if(KM[e.code]){keys[KM[e.code]]=true;e.preventDefault()}});
+addEventListener('keyup',e=>{if(KM[e.code])keys[KM[e.code]]=false});
+cv.addEventListener('pointermove',e=>{ptr={x:e.clientX,y:e.clientY,on:e.pointerType==='mouse'||e.buttons>0}});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr={x:e.clientX,y:e.clientY,on:true}});
+cv.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')ptr=null});
+cv.addEventListener('pointerleave',()=>ptr=null);
+let ac=null;
+function tone(f,d=.08,v=.04){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*.5,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+let msgT;function flash(t,ms=1200){const m=$('msg');m.textContent=t;m.classList.add('show');clearTimeout(msgT);msgT=setTimeout(()=>m.classList.remove('show'),ms)}
+const zoomOf=()=>Math.max(.32,Math.min(1.6,Math.min(VW,VH)/(hole.vis*12+220)));
+const sizeLv=()=>Math.floor((hole.r-16)/9)+1;
+let sndGate=0;
+function update(dt){
+  T-=dt;sndGate-=dt;
+  if(T<=0){T=0;end();return}
+  let mx=(keys.r?1:0)-(keys.l?1:0),my=(keys.d?1:0)-(keys.u?1:0);
+  if(ptr&&ptr.on){const z=zoomOf(),dx=(ptr.x-VW/2)/z,dy=(ptr.y-VH/2)/z,d=Math.hypot(dx,dy);if(d>hole.r*.4){const s=Math.min(1,d/(hole.r*3));mx=dx/d*s;my=dy/d*s}}
+  const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
+  const sp=190+hole.r*1.1;
+  hole.x=Math.max(hole.r,Math.min(WS-hole.r,hole.x+mx*sp*dt));hole.y=Math.max(hole.r,Math.min(WS-hole.r,hole.y+my*sp*dt));
+  hole.vis+=(hole.r-hole.vis)*Math.min(1,dt*5);
+  for(const o of objs){
+    if(o.ground)continue;
+    if(o.fall!=null){o.fall+=dt*2.6;o.x+=(hole.x-o.x)*Math.min(1,dt*6);o.y+=(hole.y-o.y)*Math.min(1,dt*6);o.a+=dt*5;
+      if(o.fall>=1){o.gone=true;score+=o.pts;eaten++;hole.r=Math.sqrt(hole.r*hole.r+o.r*o.r*.09);if(sndGate<=0){tone(300+Math.min(600,o.r*8),.1);sndGate=.04}}
+      continue}
+    if(o.vx){o.x+=o.vx*dt;o.y+=o.vy*dt;if(Math.random()<.01){o.vx=-o.vx;o.vy=-o.vy}}
+    const d=Math.hypot(o.x-hole.x,o.y-hole.y);
+    if(o.r<hole.r*.9&&d<hole.r-o.r*.35)o.fall=0;
+    else if(o.r>=hole.r*.9&&d<hole.r+o.r*.2&&d>0&&o.kind!=='bld'){ // 큰 물체는 가장자리에서 흔들림
+      o.wob=.15}
+    if(o.wob)o.wob=Math.max(0,o.wob-dt);
+  }
+  objs=objs.filter(o=>!o.gone);
+  const lv=sizeLv();if(lv>lastSize){lastSize=lv;flash(`크기 ${lv}!`,800);tone(660,.25,.06)}
+}
+// 그리기
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function drawObj(o){
+  ctx.save();ctx.translate(o.x+(o.wob?Math.sin(performance.now()/20)*2:0),o.y);ctx.rotate(o.a);
+  if(o.fall!=null){const s=Math.max(0,1-o.fall);ctx.scale(s,s)}
+  const w=o.w,h=o.h;
+  switch(o.kind){
+    case 'bld':ctx.fillStyle='rgba(0,0,0,.18)';rr(-w/2+8,-h/2+10,w,h,6);ctx.fill();
+      ctx.fillStyle=o.col;rr(-w/2,-h/2,w,h,6);ctx.fill();ctx.fillStyle='rgba(255,255,255,.18)';rr(-w/2+6,-h/2+6,w-12,h*.3,4);ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,.15)';for(let i=0;i<3;i++){ctx.fillRect(-w/2+w*(.2+i*.25),-h/2+h*.55,w*.12,w*.12)}break;
+    case 'tree':ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.arc(4,5,w/2,0,7);ctx.fill();ctx.fillStyle=o.col;ctx.beginPath();ctx.arc(0,0,w/2,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.arc(-w*.15,-w*.15,w*.25,0,7);ctx.fill();break;
+    case 'bush':ctx.fillStyle=o.col;ctx.beginPath();ctx.arc(0,0,w/2+1,0,7);ctx.fill();break;
+    case 'car':case 'truck':ctx.fillStyle='rgba(0,0,0,.2)';rr(-w/2+3,-h/2+4,w,h,5);ctx.fill();ctx.fillStyle=o.col;rr(-w/2,-h/2,w,h,5);ctx.fill();
+      ctx.fillStyle='rgba(30,40,60,.7)';rr(o.kind==='truck'?w/2-14:w*.05,-h/2+3,o.kind==='truck'?10:w*.25,h-6,3);ctx.fill();if(o.kind==='truck'){ctx.fillStyle='rgba(255,255,255,.3)';rr(-w/2+3,-h/2+3,w-20,h-6,3);ctx.fill()}break;
+    case 'bench':ctx.fillStyle=o.col;rr(-w/2,-h/2,w,h,2);ctx.fill();break;
+    case 'flower':ctx.fillStyle=o.col;for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(Math.cos(i*1.57)*2.5,Math.sin(i*1.57)*2.5,2.2,0,7);ctx.fill()}ctx.fillStyle='#ffb703';ctx.beginPath();ctx.arc(0,0,1.6,0,7);ctx.fill();break;
+    case 'person':ctx.fillStyle=o.col;ctx.beginPath();ctx.arc(0,0,4.5,0,7);ctx.fill();ctx.fillStyle='#f2c9a0';ctx.beginPath();ctx.arc(0,0,2.6,0,7);ctx.fill();break;
+    case 'cone':ctx.fillStyle=o.col;ctx.beginPath();ctx.arc(0,0,4,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,1.6,0,7);ctx.fill();break;
+    case 'lamp':ctx.fillStyle='#4a4f58';ctx.beginPath();ctx.arc(0,0,3,0,7);ctx.fill();ctx.fillStyle='#fff3b0';ctx.beginPath();ctx.arc(0,0,1.5,0,7);ctx.fill();break;
+    case 'fount':ctx.fillStyle='#bfc5cc';ctx.beginPath();ctx.arc(0,0,w/2,0,7);ctx.fill();ctx.fillStyle=o.col;ctx.beginPath();ctx.arc(0,0,w/2-6,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,5,0,7);ctx.fill();break;
+  }
+  ctx.restore();
+}
+function draw(){
+  const z=zoomOf();
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#7fb069';ctx.fillRect(0,0,VW,VH);
+  ctx.setTransform(dpr*z,0,0,dpr*z,dpr*(VW/2-hole.x*z),dpr*(VH/2-hole.y*z));
+  const x0=hole.x-VW/2/z-80,x1=hole.x+VW/2/z+80,y0=hole.y-VH/2/z-80,y1=hole.y+VH/2/z+80;
+  // 도로
+  ctx.fillStyle='#5b6170';ctx.fillRect(0,0,WS,WS);
+  ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=3;ctx.setLineDash([18,18]);ctx.beginPath();
+  for(let i=0;i<=NB;i++){const p=RD/2+i*B;ctx.moveTo(p,0);ctx.lineTo(p,WS);ctx.moveTo(0,p);ctx.lineTo(WS,p)}ctx.stroke();ctx.setLineDash([]);
+  for(let bx=0;bx<NB;bx++)for(let by=0;by<NB;by++){const x=RD+bx*B,y=RD+by*B;ctx.fillStyle='#d9d4c7';rr(x-6,y-6,B-RD+12,B-RD+12,14);ctx.fill();ctx.fillStyle='#c4bfb2';rr(x,y,B-RD,B-RD,8);ctx.fill()}
+  const vis=o=>o.x+o.w>x0&&o.x-o.w<x1&&o.y+o.h>y0&&o.y-o.h<y1;
+  for(const o of objs)if(o.ground&&vis(o)){ctx.fillStyle=o.kind==='lawn'?'#8cc66d':'#7a808d';rr(o.x-o.w/2,o.y-o.h/2,o.w,o.h,8);ctx.fill();
+    if(o.kind==='lot'){ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=2;ctx.beginPath();for(let i=0;i<5;i++){const yy=o.y-o.h/2+12+i*(o.h-24)/4;ctx.moveTo(o.x-o.w/2+10,yy);ctx.lineTo(o.x+o.w/2-10,yy)}ctx.stroke()}}
+  // 구멍
+  const hr=hole.vis;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(hole.x,hole.y,hr+4,0,7);ctx.fill();
+  const g=ctx.createRadialGradient(hole.x,hole.y-hr*.3,hr*.2,hole.x,hole.y,hr);g.addColorStop(0,'#000');g.addColorStop(.75,'#0d0b14');g.addColorStop(1,'#2b2838');
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(hole.x,hole.y,hr,0,7);ctx.fill();
+  // 떨어지는 물체는 구멍 안으로 잘라서
+  ctx.save();ctx.beginPath();ctx.arc(hole.x,hole.y,hr,0,7);ctx.clip();for(const o of objs)if(o.fall!=null)drawObj(o);ctx.restore();
+  ctx.strokeStyle='#ffd23f';ctx.lineWidth=Math.max(2,hr*.06);ctx.beginPath();ctx.arc(hole.x,hole.y,hr,0,7);ctx.stroke();
+  const list=objs.filter(o=>!o.ground&&o.fall==null&&vis(o));
+  // 작은 것부터 그려서 큰 건물이 위로
+  for(const o of list)if(o.kind!=='bld'&&o.kind!=='tree')drawObj(o);
+  for(const o of list)if(o.kind==='tree')drawObj(o);
+  for(const o of list)if(o.kind==='bld')drawObj(o);
+  // 삼킬 수 있는지 표시: 구멍 테두리 색 안내
+}
+function hud(){$('score').textContent=score;$('ate').textContent=eaten;$('time').textContent=`${Math.floor(Math.ceil(T)/60)}:${String(Math.ceil(T)%60).padStart(2,'0')}`;$('time').classList.toggle('low',T<15);
+  const lv=sizeLv(),base=16+(lv-1)*9;$('lvt').textContent=`크기 ${lv}`;$('lvf').style.width=Math.min(100,(hole.r-base)/9*100)+'%'}
+function rec(){try{return +localStorage.getItem('sinkhole-best')||0}catch(e){return 0}}
+function showRec(){const b=rec();$('record').textContent=b?`최고 점수 ${b}`:'아직 기록이 없어요.'}
+function start(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  reset();state='play';$('menu').classList.add('hide');$('over').classList.add('hide');flash('꿀꺽 시작!',900)}
+function end(){state='over';const b=rec(),nb=score>b;try{if(nb)localStorage.setItem('sinkhole-best',score)}catch(e){}
+  const pct=Math.round(eaten/total*100);
+  $('overT').textContent=pct>=60?'도시가 사라졌어요!':'시간 끝!';
+  $('overS').textContent=(nb?'새 최고 기록! ':'')+`도시의 ${pct}%를 삼켰어요.`;
+  $('stats').innerHTML=`<div><b>${score}</b>점수</div><div><b>${eaten}</b>삼킨 것</div><div><b>${sizeLv()}</b>최종 크기</div>`;
+  $('over').classList.remove('hide');tone(500,.4,.06);$('againBtn').focus();showRec()}
+$('startBtn').onclick=start;$('againBtn').onclick=start;
+fit();reset();showRec();
+let last=performance.now();
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;if(state==='play')update(dt);else if(state==='menu'){hole.x+=dt*25;if(hole.x>WS-200)hole.x=200}draw();hud();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블록 정원</title>
+<meta name="claude:search" content="8×8 판에 블록 조각 세 개를 끌어다 놓아 가로줄이나 세로줄을 채우면 지워지는 블록 퍼즐. 연속으로 줄을 지우면 콤보 점수가 붙고, 놓을 곳이 없으면 끝난다. 나무 판 위에 꽃 색깔 타일이 놓이는 정원 분위기. 블록 퍼즐, 블록 배치 게임.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#2f5d3a;--wood:#8a5a34;--woodd:#6b4226;--cell:#a8774c;--ink:#fff8ea;--card:#fff3dc}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 "Jua",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;
+  background-image:radial-gradient(circle at 15% 20%,#3a6e46 0 60px,transparent 61px),radial-gradient(circle at 88% 75%,#3a6e46 0 90px,transparent 91px),radial-gradient(circle at 80% 10%,#376a43 0 40px,transparent 41px)}
+#app{height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column;padding:12px 14px;gap:12px}
+header{display:flex;align-items:center;gap:10px}
+h1{font-size:30px;font-weight:400;margin:0;flex:1;line-height:1.05;color:#ffe27a}
+a.home{color:var(--ink);font-size:15px}
+.scores{display:flex;gap:10px}
+.sc{flex:1;background:rgba(0,0,0,.18);border-radius:14px;padding:6px 12px}
+.sc small{font-size:14px;opacity:.8;display:block}
+.sc b{font-size:34px;font-weight:400;line-height:1;font-variant-numeric:tabular-nums}
+#board{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;padding:8px;background:var(--wood);border-radius:16px;box-shadow:0 6px 0 var(--woodd);aspect-ratio:1;width:min(100%,calc(100vh - 330px));margin:0 auto}
+.c{border-radius:6px;background:var(--cell);box-shadow:inset 0 2px 0 rgba(0,0,0,.12)}
+.c.f,.p i.f{box-shadow:inset 0 -4px 0 rgba(0,0,0,.18),inset 0 3px 0 rgba(255,255,255,.35)}
+.c.ghost{opacity:.55}
+.c.hl{outline:3px solid #fff7c2;outline-offset:-3px}
+.c.pop{animation:pop .35s ease-in forwards}
+@keyframes pop{to{transform:scale(0);opacity:0}}
+#tray{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-height:120px;align-items:center}
+.slot{height:120px;display:grid;place-items:center;background:rgba(0,0,0,.15);border-radius:14px}
+.p{display:grid;gap:3px;cursor:grab;touch-action:none}
+.p i{display:block;border-radius:5px}
+.p i.e{visibility:hidden}
+.p.no{opacity:.35}
+#drag{position:fixed;left:0;top:0;pointer-events:none;z-index:5;display:grid;gap:4px}
+#drag i{display:block;border-radius:6px}
+#fx{position:fixed;inset:0;pointer-events:none}
+.ft{position:absolute;font-size:30px;color:#fff7c2;text-shadow:0 3px 0 #2f5d3a,0 0 10px rgba(0,0,0,.3);animation:up 1s ease-out forwards;white-space:nowrap;transform:translateX(-50%)}
+@keyframes up{to{translate:0 -60px;opacity:0}}
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,40,25,.6);padding:16px;z-index:9}
+.ov.hide{display:none}
+.box{background:var(--card);color:#3b2a1a;border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center}
+.box h2{font-size:36px;font-weight:400;margin:0 0 6px;line-height:1.1}
+.box p{margin:0 0 14px}
+.big{font-size:54px;color:#d9572f;line-height:1}
+button{font:400 18px "Jua",sans-serif;border:0;border-radius:12px;padding:10px 18px;min-height:44px;cursor:pointer;background:#d9572f;color:#fff;width:100%}
+button:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+.help{font-size:14px;opacity:.8;text-align:center;margin:0}
+@media(prefers-reduced-motion:reduce){.c.pop,.ft{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>블록 정원</h1><a class="home" href="../index.html">← 게임 목록</a></header>
+  <div class="scores"><div class="sc"><small>점수</small><b id="score">0</b></div><div class="sc"><small>최고</small><b id="best">0</b></div></div>
+  <div id="board"></div>
+  <div id="tray"><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+  <p class="help">조각을 끌어다 판에 놓으세요. 가로나 세로 한 줄을 채우면 지워져요.</p>
+</div>
+<div id="drag"></div><div id="fx"></div>
+<div id="over" class="ov hide"><div class="box"><h2>더 놓을 곳이 없어요</h2><p>이번 점수</p><div class="big" id="final">0</div><p id="sub" style="margin-top:8px"></p><button id="again" type="button">다시 하기</button></div></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const N=8,COLS=['#ff6b6b','#ffa94d','#ffd43b','#8ce99a','#4dabf7','#b197fc','#f783ac'];
+const rot=s=>s.map(([x,y])=>[-y,x]);
+const norm=s=>{const mx=Math.min(...s.map(p=>p[0])),my=Math.min(...s.map(p=>p[1]));return s.map(([x,y])=>[x-mx,y-my])};
+const all=(s,n=4)=>{const o=[];let c=s;for(let i=0;i<n;i++){o.push(norm(c));c=rot(c)}return o};
+const SH=[[[0,0]],...all([[0,0],[1,0]],2),...all([[0,0],[1,0],[2,0]],2),...all([[0,0],[1,0],[2,0],[3,0]],2),...all([[0,0],[1,0],[2,0],[3,0],[4,0]],2),
+  [[0,0],[1,0],[0,1],[1,1]],[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1],[0,2],[1,2],[2,2]],
+  ...all([[0,0],[0,1],[1,1]]),...all([[0,0],[0,1],[0,2],[1,2]]),...all([[1,0],[1,1],[1,2],[0,2]]),...all([[0,0],[1,0],[2,0],[1,1]]),
+  ...all([[0,0],[1,0],[1,1],[2,1]],2),...all([[1,0],[2,0],[0,1],[1,1]],2),...all([[0,0],[0,1],[0,2],[1,2],[2,2]])];
+let grid,pieces,score,best=0,streak;
+try{best=+localStorage.getItem('block-garden-best')||0}catch(e){}
+const board=$('board');
+board.innerHTML='<div class="c"></div>'.repeat(64);
+const cells=[...board.children];
+let ac=null;
+function tone(f,d=.1,v=.06){if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+
+function fits(s,cx,cy){for(const[x,y]of s){const X=cx+x,Y=cy+y;if(X<0||Y<0||X>=N||Y>=N||grid[Y*N+X])return false}return true}
+function anyFit(s){for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(fits(s,x,y))return true;return false}
+const W8=SH.map(x=>x.length<=3?3:x.length===4?2:x.length===5?1:.6),WT=W8.reduce((a,b)=>a+b,0);
+function randShape(){let r=Math.random()*WT;for(let i=0;i<SH.length;i++){r-=W8[i];if(r<=0)return SH[i]}return SH[0]}
+function newPieces(){
+  // 일부러 하나는 놓을 수 있는 조각이 나오도록 몇 번 다시 뽑기
+  for(let t=0;t<30;t++){pieces=[0,1,2].map(()=>({s:randShape(),c:COLS[Math.floor(Math.random()*COLS.length)]}));if(pieces.some(p=>anyFit(p.s)))break}
+}
+function render(){
+  cells.forEach((c,i)=>{c.className='c'+(grid[i]?' f':'');c.style.background=grid[i]||''});
+  const slots=$('tray').children;
+  pieces.forEach((p,i)=>{const sl=slots[i];sl.innerHTML='';if(!p)return;
+    const w=Math.max(...p.s.map(q=>q[0]))+1,h=Math.max(...p.s.map(q=>q[1]))+1,sz=Math.min(22,Math.floor(100/Math.max(w,h)));
+    const el=document.createElement('div');el.className='p'+(anyFit(p.s)?'':' no');el.style.gridTemplateColumns=`repeat(${w},${sz}px)`;el.style.gridAutoRows=sz+'px';
+    const set=new Set(p.s.map(q=>q[1]*w+q[0]));
+    el.innerHTML=Array.from({length:w*h},(_,k)=>set.has(k)?`<i class="f" style="background:${p.c}"></i>`:'<i class="e"></i>').join('');
+    el.addEventListener('pointerdown',e=>startDrag(e,i));sl.appendChild(el)});
+  $('score').textContent=score;$('best').textContent=Math.max(best,score);
+}
+// 끌기
+let drag=null;
+function cellSize(){const r=board.getBoundingClientRect();return {r,cs:(r.width-16-4*7)/8}}
+function startDrag(e,i){
+  if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(err){}}
+  const p=pieces[i];if(!p)return;e.preventDefault();
+  const {cs}=cellSize(),w=Math.max(...p.s.map(q=>q[0]))+1,h=Math.max(...p.s.map(q=>q[1]))+1,d=$('drag');
+  d.style.gridTemplateColumns=`repeat(${w},${cs}px)`;d.style.gridAutoRows=cs+'px';
+  const set=new Set(p.s.map(q=>q[1]*w+q[0]));
+  d.innerHTML=Array.from({length:w*h},(_,k)=>set.has(k)?`<i class="f" style="background:${p.c};box-shadow:inset 0 -4px 0 rgba(0,0,0,.18),inset 0 3px 0 rgba(255,255,255,.35)"></i>`:'<i style="visibility:hidden"></i>').join('');
+  const lift=e.pointerType==='touch'?90:40;
+  drag={i,p,w,h,cs,lift,pid:e.pointerId};
+  e.target.closest('.p').style.visibility='hidden';
+  move(e);
+}
+function spot(e){const {r,cs}=drag,gx=e.clientX-drag.w*(cs+4)/2,gy=e.clientY-drag.lift-drag.h*(cs+4)/2;
+  return {gx,gy,cx:Math.round((gx-r.left-8)/(cs+4)),cy:Math.round((gy-r.top-8)/(cs+4))}}
+function move(e){if(!drag||e.pointerId!==drag.pid)return;
+  drag.r=board.getBoundingClientRect();
+  const {gx,gy,cx,cy}=spot(e);$('drag').style.transform=`translate(${gx}px,${gy}px)`;
+  cells.forEach(c=>c.classList.remove('ghost','hl'));
+  for(let i=0;i<64;i++)if(!grid[i])cells[i].style.background='';
+  if(fits(drag.p.s,cx,cy)){
+    for(const[x,y]of drag.p.s){const c=cells[(cy+y)*N+cx+x];c.classList.add('ghost');c.style.background=drag.p.c}
+    const g=grid.slice();for(const[x,y]of drag.p.s)g[(cy+y)*N+cx+x]=1;
+    for(const L of lines(g))for(const k of L)cells[k].classList.add('hl');
+  }
+}
+function lines(g){const out=[];for(let y=0;y<N;y++){const row=[];for(let x=0;x<N;x++)row.push(y*N+x);if(row.every(k=>g[k]))out.push(row)}
+  for(let x=0;x<N;x++){const col=[];for(let y=0;y<N;y++)col.push(y*N+x);if(col.every(k=>g[k]))out.push(col)}return out}
+function up(e){if(!drag||e.pointerId!==drag.pid)return;
+  drag.r=board.getBoundingClientRect();
+  const {cx,cy}=spot(e),d=drag;drag=null;$('drag').innerHTML='';
+  if(fits(d.p.s,cx,cy))place(d,cx,cy);else{tone(160,.12,.04);render()}
+}
+addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up);
+function floatText(t,x,y){const el=document.createElement('div');el.className='ft';el.textContent=t;el.style.left=x+'px';el.style.top=y+'px';$('fx').appendChild(el);setTimeout(()=>el.remove(),1000)}
+function place(d,cx,cy){
+  for(const[x,y]of d.p.s)grid[(cy+y)*N+cx+x]=d.p.c;
+  score+=d.p.s.length;pieces[d.i]=null;tone(440,.06,.05);
+  const L=lines(grid);
+  render();
+  if(L.length){streak++;const set=new Set(L.flat()),gain=10*L.length*L.length*streak;score+=gain;
+    set.forEach(k=>cells[k].classList.add('pop'));
+    const r=board.getBoundingClientRect();
+    floatText((streak>1?`콤보 ${streak}! `:'')+`+${gain}`,r.left+r.width/2,r.top+r.height*.4);
+    if(L.length>=3)floatText('정원 대청소!',r.left+r.width/2,r.top+r.height*.55);
+    L.forEach((_,i)=>setTimeout(()=>tone(520+i*130+streak*40,.15,.06),i*70));
+    setTimeout(()=>{set.forEach(k=>grid[k]=0);after()},340);
+  }else{streak=0;after()}
+}
+function after(){
+  if(pieces.every(p=>!p))newPieces();
+  render();
+  if(!pieces.some(p=>p&&anyFit(p.s)))setTimeout(over,400);
+}
+function over(){const nb=score>best;best=Math.max(best,score);try{localStorage.setItem('block-garden-best',best)}catch(e){}
+  $('final').textContent=score;$('sub').textContent=nb?'새 최고 기록!':`최고 기록 ${best}`;$('over').classList.remove('hide');tone(200,.5,.06);$('again').focus()}
+function start(){grid=Array(64).fill(0);score=0;streak=0;newPieces();$('over').classList.add('hide');render()}
+$('again').onclick=start;
+start();
+}
+</script>
+</body>
+</html>
